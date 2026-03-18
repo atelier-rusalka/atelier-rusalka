@@ -20,3 +20,12 @@ verify_jwt = false
 
 [functions.sharepoint-sites]
 verify_jwt = false
+
+[functions.list-users]
+verify_jwt = false
+
+[functions.create-user]
+verify_jwt = false
+
+[functions.manage-user-role]
+verify_jwt = false

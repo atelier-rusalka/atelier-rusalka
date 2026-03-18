@@ -10,6 +10,7 @@ import {
   FormItem,
   FormLabel,
   FormMessage,
+  FormDescription,
 } from "@/components/ui/form";
 import {
   Select,
@@ -18,6 +19,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Badge } from "@/components/ui/badge";
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -29,6 +32,29 @@ import {
   MethodStepRow,
 } from "./ProductMethodTable";
 
+const SKIN_TYPE_OPTIONS = [
+  "Oily Skin",
+  "Dry Skin",
+  "Combination Skin",
+  "Sensitive Skin",
+  "All Skin Types",
+] as const;
+
+const CONCERN_TAG_OPTIONS = [
+  "Breakouts or blemishes",
+  "Uneven skin tone or dark spots",
+  "Dullness or tired-looking skin",
+  "Fine lines or wrinkles",
+  "Lack of firmness",
+  "Redness or irritation",
+  "Dryness or dehydration",
+  "Enlarged pores",
+  "Oiliness or excess shine",
+  "Texture irregularities",
+  "Sensitivity or reactivity",
+  "Under-eye concerns (dark circles, puffiness)",
+] as const;
+
 const productSchema = z.object({
   name: z.string().min(1, "Product name is required"),
   skin_type: z.string().optional(),
@@ -39,12 +65,45 @@ const productSchema = z.object({
   formulator_email: z.string().email("Invalid email").optional().or(z.literal("")),
   testing_organism: z.string().optional(),
   status_of_tests: z.string().optional(),
+  concern_tags: z.array(z.string()).optional(),
+  safe_for_pregnancy: z.boolean().optional(),
+  safe_for_rosacea: z.boolean().optional(),
+  safe_for_eczema: z.boolean().optional(),
+  contains_retinol: z.boolean().optional(),
+  contains_bha: z.boolean().optional(),
+  contains_pegs: z.boolean().optional(),
+  contains_fragrance: z.boolean().optional(),
 });
 
 type ProductFormData = z.infer<typeof productSchema>;
 
+interface Manufacturer {
+  id: string;
+  name: string;
+}
+
+interface ProductInitialData {
+  name?: string;
+  skin_type?: string;
+  category?: string;
+  product_level?: string;
+  manufacturer_id?: string;
+  formulator?: string;
+  formulator_email?: string;
+  testing_organism?: string;
+  status_of_tests?: string;
+  concern_tags?: string[];
+  safe_for_pregnancy?: boolean;
+  safe_for_rosacea?: boolean;
+  safe_for_eczema?: boolean;
+  contains_retinol?: boolean;
+  contains_bha?: boolean;
+  contains_pegs?: boolean;
+  contains_fragrance?: boolean;
+}
+
 interface ProductFormProps {
-  initialData?: any;
+  initialData?: ProductInitialData;
   initialIngredients?: ProductIngredientRow[];
   initialMethodSteps?: MethodStepRow[];
   onSubmit: (data: ProductFormData, ingredients: ProductIngredientRow[], methodSteps: MethodStepRow[]) => Promise<void>;
@@ -58,7 +117,7 @@ export const ProductForm = ({
   onSubmit,
   onCancel,
 }: ProductFormProps) => {
-  const [manufacturers, setManufacturers] = useState<any[]>([]);
+  const [manufacturers, setManufacturers] = useState<Manufacturer[]>([]);
   const [loading, setLoading] = useState(false);
   const [productIngredients, setProductIngredients] =
     useState<ProductIngredientRow[]>(initialIngredients);
@@ -76,6 +135,14 @@ export const ProductForm = ({
       formulator_email: initialData?.formulator_email || "",
       testing_organism: initialData?.testing_organism || "",
       status_of_tests: initialData?.status_of_tests || "",
+      concern_tags: initialData?.concern_tags || [],
+      safe_for_pregnancy: initialData?.safe_for_pregnancy ?? true,
+      safe_for_rosacea: initialData?.safe_for_rosacea ?? true,
+      safe_for_eczema: initialData?.safe_for_eczema ?? true,
+      contains_retinol: initialData?.contains_retinol ?? false,
+      contains_bha: initialData?.contains_bha ?? false,
+      contains_pegs: initialData?.contains_pegs ?? false,
+      contains_fragrance: initialData?.contains_fragrance ?? false,
     },
   });
 
@@ -84,26 +151,41 @@ export const ProductForm = ({
   }, []);
 
   const fetchManufacturers = async () => {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("manufacturers")
       .select("id, name")
       .order("name");
+    if (error) {
+      console.error("Failed to fetch manufacturers:", error);
+      return;
+    }
     if (data) setManufacturers(data);
   };
 
   const handleSubmit = async (data: ProductFormData) => {
     setLoading(true);
     try {
-      // Convert empty strings to null for UUID fields
       const cleanedData = {
         ...data,
         manufacturer_id: data.manufacturer_id || null,
       };
       await onSubmit(cleanedData, productIngredients, methodSteps);
+    } catch (err) {
+      console.error("Failed to submit product:", err);
     } finally {
       setLoading(false);
     }
   };
+
+  const toggleConcernTag = (tag: string) => {
+    const current = form.getValues("concern_tags") || [];
+    const updated = current.includes(tag)
+      ? current.filter((t) => t !== tag)
+      : [...current, tag];
+    form.setValue("concern_tags", updated, { shouldDirty: true });
+  };
+
+  const concernTags = form.watch("concern_tags") || [];
 
   return (
     <Form {...form}>
@@ -129,9 +211,20 @@ export const ProductForm = ({
             render={({ field }) => (
               <FormItem>
                 <FormLabel>Skin Type</FormLabel>
-                <FormControl>
-                  <Input {...field} placeholder="e.g., All skin types, Dry, Oily" />
-                </FormControl>
+                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select skin type" />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {SKIN_TYPE_OPTIONS.map((option) => (
+                      <SelectItem key={option} value={option}>
+                        {option}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <FormMessage />
               </FormItem>
             )}
@@ -263,6 +356,155 @@ export const ProductForm = ({
               </FormItem>
             )}
           />
+        </div>
+
+        {/* Concern Tags */}
+        <div className="space-y-3">
+          <FormLabel>Concern Tags</FormLabel>
+          <FormDescription>
+            Which skin concerns does this product target?
+          </FormDescription>
+          <div className="flex flex-wrap gap-2">
+            {CONCERN_TAG_OPTIONS.map((tag) => {
+              const isSelected = concernTags.includes(tag);
+              return (
+                <Badge
+                  key={tag}
+                  variant={isSelected ? "default" : "outline"}
+                  className={`cursor-pointer select-none transition-colors ${
+                    isSelected ? "" : "hover:bg-secondary/50"
+                  }`}
+                  onClick={() => toggleConcernTag(tag)}
+                >
+                  {tag}
+                </Badge>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Safety Flags */}
+        <div className="space-y-4">
+          <div>
+            <FormLabel>Safety Flags</FormLabel>
+            <FormDescription>
+              Mark safety info and notable ingredients.
+            </FormDescription>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <FormField
+              control={form.control}
+              name="safe_for_pregnancy"
+              render={({ field }) => (
+                <FormItem className="flex items-center justify-between rounded-lg border p-3">
+                  <FormLabel className="font-normal">Safe for pregnancy</FormLabel>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="safe_for_rosacea"
+              render={({ field }) => (
+                <FormItem className="flex items-center justify-between rounded-lg border p-3">
+                  <FormLabel className="font-normal">Safe for rosacea</FormLabel>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="safe_for_eczema"
+              render={({ field }) => (
+                <FormItem className="flex items-center justify-between rounded-lg border p-3">
+                  <FormLabel className="font-normal">Safe for eczema</FormLabel>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="contains_retinol"
+              render={({ field }) => (
+                <FormItem className="flex items-center justify-between rounded-lg border p-3">
+                  <FormLabel className="font-normal">Contains retinol</FormLabel>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="contains_bha"
+              render={({ field }) => (
+                <FormItem className="flex items-center justify-between rounded-lg border p-3">
+                  <FormLabel className="font-normal">Contains BHA</FormLabel>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="contains_pegs"
+              render={({ field }) => (
+                <FormItem className="flex items-center justify-between rounded-lg border p-3">
+                  <FormLabel className="font-normal">Contains PEGs</FormLabel>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="contains_fragrance"
+              render={({ field }) => (
+                <FormItem className="flex items-center justify-between rounded-lg border p-3">
+                  <FormLabel className="font-normal">Contains fragrance</FormLabel>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
+          </div>
         </div>
 
         <ProductIngredientsTable
